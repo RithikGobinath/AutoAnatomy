@@ -59,6 +59,10 @@ class AutoAnatomyApp(App):
     # tasks selected, since each one loads its own full model + scan copy.
     max_parallel_tasks: int | None = None
     statistics_path: Path | None = None
+    # head_muscles only (engine/muscle_export.py): smooth the model's masks on
+    # the scan's own grid, and write one STL mesh per muscle. Both on by default.
+    muscle_refine: bool = True
+    muscle_meshes: bool = True
 
     def on_mount(self) -> None:
         from autoanatomy.tui.screens.splash import SplashScreen

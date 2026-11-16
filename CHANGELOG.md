@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.5.0
+
+- `head_muscles` (TotalSegmentator task 777) is now the only muscle task.
+  Remove the `auto3dseg_muscles` task, its MONAI dependency, checkpoint
+  download and home-screen section, and remove the `headneck_muscles` task
+  (the one task that needed a commercial license).
+- Add a refinement and export step after `head_muscles`
+  (`engine/muscle_export.py`): masks are smoothed on the scan's own grid
+  instead of being left stair-stepped at the model's 0.75x0.75x1.0mm,
+  bone-edge voxels are trimmed, the largest piece per muscle is kept, and
+  each structure is also written as a windowed-sinc-smoothed `<name>.stl`.
+  Label ids, file names and the multilabel label table are unchanged.
+  `muscle_export_qc.json` records volumes and Hounsfield-range fractions.
+- A `head_muscles` run saves masseter, temporalis and medial pterygoid (left
+  and right) by default; other structures are opt-in via `--structures` or
+  the structure checkboxes. The Python API still returns every structure
+  when `roi_subset` is `None`.
+- New CLI options `--muscle-refine/--no-muscle-refine` and
+  `--muscle-meshes/--no-muscle-meshes`; matching `refine_muscles` and
+  `muscle_meshes` arguments on `segment()` and checkboxes in the TUI.
+- The home screen's muscle entry is now **Muscle segmentation** (`m`) and
+  opens the configuration screen with `head_muscles` only. The results
+  screen reports how many muscle meshes were saved.
+- New dependencies: `vtk`, `scipy`. Removed: `monai`.
+
+The refinement was checked by eye on one contrast head-and-neck CT. This
+release does not claim a measured accuracy result against labelled muscles.
+
 ## 0.4.0
 
 - Add the `individual_teeth` task: the 32 permanent teeth as separate masks,

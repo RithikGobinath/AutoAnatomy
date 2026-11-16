@@ -120,7 +120,7 @@ def set_flops_per_unit(value) -> None:
 
 
 def notify_progress(completed, total, description=None):
-    """Report a completed MONAI tile through the existing UI callback."""
+    """Report completed work units through the existing UI callback."""
     callback = _active_callback.get()
     if callback is not None:
         try:

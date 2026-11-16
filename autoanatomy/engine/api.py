@@ -129,8 +129,10 @@ def build_run_report(input, output, task, device, fast, fastest, ml, output_type
         classes = {idx: name for idx, name in classes.items() if name in roi_subset}
 
     output_files = []
+    mesh_files = []
     if output is not None and Path(output).is_dir():
         output_files = sorted(p.name for p in Path(output).glob("*.nii.gz"))
+        mesh_files = sorted(p.name for p in Path(output).glob("*.stl"))
 
     return {
         "autoanatomy_version": package_version(),
@@ -152,6 +154,7 @@ def build_run_report(input, output, task, device, fast, fastest, ml, output_type
         "classes": {str(idx): name for idx, name in classes.items()},
         "runtime_seconds": round(runtime_seconds, 2),
         "output_files": output_files,
+        "mesh_files": mesh_files,
     }
 
 
@@ -166,11 +169,17 @@ def segment(input: Union[str, Path, Nifti1Image], output: Union[str, Path, None]
                      robust_crop=False, higher_order_resampling_LEGACY=False, higher_order_resampling=False,
                      save_probabilities=None,
                      debug=False, report=None, statistics_extra=False, save_lowres=False, resampling_order=3,
-                     plans="nnUNetPlans", model_size="big", low_memory=False, mirroring=None):
+                     plans="nnUNetPlans", model_size="big", low_memory=False, mirroring=None,
+                     refine_muscles=True, muscle_meshes=True):
     """
     Run AutoAnatomy's segmentation pipeline from within python.
 
     For explanation of the arguments see autoanatomy/cli/main.py.
+
+    refine_muscles / muscle_meshes only affect task='head_muscles': after the
+    model runs, its masks are smoothed on the scan's own grid and (with
+    muscle_meshes) each structure is also written as <name>.stl -- see
+    engine/muscle_export.py. Pass refine_muscles=False for the raw model labels.
 
     Return: multilabel Nifti1Image
     """
@@ -217,25 +226,6 @@ def segment(input: Union[str, Path, Nifti1Image], output: Union[str, Path, None]
         raise ValueError("model_size must be 'big' or 'small'.")
     if model_size == "small" and task != "total_v3":
         raise ValueError("model_size='small' is currently only supported for task 'total_v3'.")
-
-    if task == "auto3dseg_muscles":
-        from autoanatomy.engine.auto3dseg import segment_auto3dseg
-        if fast or fastest or save_lowres:
-            raise ValueError("Auto3DSeg muscles uses its fixed 0.5 mm model; fast modes are unsupported.")
-        if output_type != "nifti":
-            raise ValueError("Auto3DSeg muscles currently supports NIfTI output only.")
-        if radiomics or save_probabilities is not None:
-            raise ValueError("Auto3DSeg muscles does not support radiomics or probability export.")
-        return segment_auto3dseg(
-            input, output, ml=ml, roi_subset=roi_subset, device=device,
-            quiet=quiet, verbose=verbose, statistics=statistics,
-            skip_saving=skip_saving, remove_small_blobs=remove_small_blobs,
-            mirroring=mirroring, report=report,
-            statistics_exclude_masks_at_border=statistics_exclude_masks_at_border,
-            stats_aggregation=stats_aggregation,
-            statistics_normalized_intensities=statistics_normalized_intensities,
-            statistics_extra=statistics_extra,
-        )
 
     setup_nnunet()
     setup_totalseg()
@@ -294,34 +284,8 @@ def segment(input: Union[str, Path, Nifti1Image], output: Union[str, Path, None]
         if roi_subset is None:
             roi_subset = list(class_map["dental_segmentator"].values())
         if fast: raise ValueError("task dental_segmentator does not work with option --fast")
-    elif task == "headneck_muscles":
-        # Third AutoAnatomy product task: neck posture/swallowing muscles
-        # (sternocleidomastoid, pharyngeal constrictors, trapezius, platysma,
-        # levator scapulae, scalenes, sterno-thyroid, thyrohyoid,
-        # prevertebral) -- complementary to head_muscles' chewing muscles,
-        # zero structure overlap. Upstream TotalSegmentator task_ids 778+779
-        # (a two-part ensemble; nnunet_runner.py's "headneck_muscles"
-        # class_map_parts branch combines them). Requires a paid license for
-        # commercial use (free for non-commercial) -- see
-        # class_map.commercial_models. Per upstream's own docs this was not
-        # trained on the full TotalSegmentator dataset, so expect it to be
-        # less robust than dental_segmentator/head_muscles.
-        #
-        # crop is deliberately None here even though upstream itself crops to
-        # a clavicle/vertebrae-bounded region first: that pre-crop needs the
-        # rough "total" localization model as an extra dependency/pipeline
-        # step, which this build's other two tasks don't need either, and
-        # skipping it was an explicit choice to keep this task's pipeline as
-        # simple as the other two rather than reintroducing that dependency.
-        task_id = [778, 779]
-        resample = [0.75, 0.75, 1.0]
-        trainer = "nnUNetTrainer_DASegOrd0_NoMirroring"
-        crop = None
-        model = "3d_fullres_high"
-        folds = [0]
-        if fast: raise ValueError("task headneck_muscles does not work with option --fast")
     elif task == "individual_teeth":
-        # Fourth AutoAnatomy product task: 32 individual permanent teeth by
+        # Third AutoAnatomy product task: 32 individual permanent teeth by
         # FDI number, built on two ToothSeg nnU-Net checkpoints (MIC-DKFZ,
         # Apache-2.0). This is a two-model pipeline (semantic + instance
         # branches, combined via connected-component instance decoding and
@@ -345,10 +309,8 @@ def segment(input: Union[str, Path, Nifti1Image], output: Union[str, Path, None]
             f"Unknown task '{task}'. This build of AutoAnatomy only supports "
             "task='dental_segmentator' (upper_skull, mandible, upper_teeth, lower_teeth, "
             "mandibular_canal), task='head_muscles' (masseter, temporalis, pterygoids, "
-            "tongue, digastric), or task='headneck_muscles' (sternocleidomastoid, "
-            "pharyngeal constrictors, trapezius, platysma, levator scapulae, scalenes, "
-            "sterno-thyroid, thyrohyoid, prevertebral -- license required for commercial use), "
-            "or task='individual_teeth' (32 individual permanent teeth by FDI number)."
+            "tongue, digastric), or task='individual_teeth' (32 individual permanent "
+            "teeth by FDI number)."
         )
 
     # mirroring=None keeps each task's own default above (dental_segmentator:
@@ -561,6 +523,24 @@ def segment(input: Union[str, Path, Nifti1Image], output: Union[str, Path, None]
                                 vertebrae_body_mask=vertebrae_body_mask, output_task_name=task,
                                 use_cropped_logits_resampling=higher_order_resampling, low_memory=low_memory,
                                 step_size=step_size)
+    if task == "head_muscles" and refine_muscles:
+        # The only muscle task in this build. Its model predicts at
+        # 0.75 x 0.75 x 1.0 mm, so the labels copied back onto a finer scan are
+        # stair-stepped; refine_and_export smooths them on the scan's own grid,
+        # rewrites the NIfTI output it just saved and adds one STL per
+        # structure. Label ids and file names are unchanged.
+        if output_types == ["nifti"]:
+            from autoanatomy.engine.muscle_export import refine_and_export
+            from autoanatomy.engine.registry import get_task_classes
+            muscle_classes = get_task_classes(task)
+            if roi_subset is not None:
+                muscle_classes = {k: v for k, v in muscle_classes.items() if v in roi_subset}
+            seg_img, _ = refine_and_export(ct_img, seg_img, muscle_classes, output=output, ml=ml,
+                                           meshes=muscle_meshes, skip_saving=skip_saving, quiet=quiet)
+        elif not quiet:
+            print("Muscle refinement and STL export only apply to NIfTI output; "
+                  "saving the model labels as they are.")
+
     seg = seg_img.get_fdata().astype(np.uint8)
 
     try:

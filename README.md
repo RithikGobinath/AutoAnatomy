@@ -1,13 +1,14 @@
 # AutoAnatomy
 
-Craniofacial CT segmentation — jaw, teeth, skull, mandibular canal, chewing
-and neck muscles — with a terminal GUI, built around a real nnU-Net inference
-engine and MONAI Auto3DSeg.
+Craniofacial CT segmentation — jaw, teeth, skull, mandibular canal and
+chewing muscles — with a terminal GUI, built around a real nnU-Net inference
+engine.
 
 > **Status: under construction.** The segmentation engine is real (real
 > downloaded nnU-Net weights, real GPU/CPU inference, real DICOM/NIfTI I/O).
-> The product surface around it — batch runs, 3D mesh export, additional
-> craniofacial tasks — is scaffolded but not all wired up yet. Those are
+> The product surface around it — batch runs, 3D mesh export for tasks other
+> than the muscles, additional craniofacial tasks — is scaffolded but not all
+> wired up yet. Those are
 > marked `[Phase 2]` wherever they show up in the TUI.
 
 ## What it segments today
@@ -27,51 +28,48 @@ Validated on both conventional CT and CBCT (Dot et al., J Dentistry 2024):
 | 4 | lower_teeth |
 | 5 | mandibular_canal |
 
-**`head_muscles`** (11 classes, 0.75x0.75x1.0mm) — chewing/swallowing
-muscles: masseter, temporalis, pterygoids, tongue, digastric.
+**`head_muscles`** (11 classes, 0.75x0.75x1.0mm) — the muscle task, and the
+only one: TotalSegmentator's head_muscles model (nnU-Net task 777, no license
+needed). It predicts masseter, temporalis, medial and lateral pterygoid
+(left and right separately), tongue and digastric.
 
-**`headneck_muscles`** (23 classes, 0.75x0.75x1.0mm) — complementary neck
-posture/swallowing muscles, zero overlap with `head_muscles`:
-sternocleidomastoid, pharyngeal constrictors, trapezius, platysma, levator
-scapulae, scalenes, sterno-thyroid, thyrohyoid, prevertebral. Per upstream's
-own docs this wasn't trained on the full TotalSegmentator dataset, so expect
-it to be less robust than the other two tasks. **Requires a paid license for
-commercial use** (free for non-commercial use) — see [NOTICE](NOTICE).
+By default a run saves **masseter, temporalis and medial pterygoid**, left and
+right. Name any other structure with `--structures` (or tick it in the TUI) to
+save it too.
 
-`dental_segmentator` and `head_muscles` need no license (free for commercial
-and non-commercial use alike); `headneck_muscles` is the one exception above.
+## Muscle segmentation
 
-## Auto3DSeg
+The home screen has a **Muscle segmentation** section (`m`). It runs
+`head_muscles`, then a refinement and export step on the scan's own grid
+([`engine/muscle_export.py`](autoanatomy/engine/muscle_export.py)):
 
-The home screen has a separate **Auto3DSeg** section. Choose **Muscle
-segmentation**, load a conventional CT scan, then select the outputs:
+1. **Smooth upsampling.** The model works at 0.75x0.75x1.0mm, so its labels
+   are stair-stepped on a finer scan. Each mask is blurred and re-thresholded
+   on the scan grid, small gaps are closed, voxels on the bone edge are
+   dropped and the largest connected piece is kept.
+2. **Mesh.** The surface is smoothed with a windowed-sinc filter and written
+   as `<structure>.stl` (LPS millimetres, so it loads aligned in 3D Slicer).
+3. **Masks from the mesh.** The smoothed surface is voxelised back into the
+   mask, so the NIfTI and the STL describe the same shape. A voxel claimed by
+   two muscles goes to the one that is stronger there.
 
-| Label | Output |
-|---|---|
-| 1 | `masseter` |
-| 2 | `temporalis` |
-| 3 | `medial_pterygoid` |
-
-Each mask includes **both left and right sides**. The additional
-`auto3dseg_muscles` task runs the pretrained MONAI **Whole Head Segmentation
-0.5 mm, v1.0.1** model. Its saved target spacing is approximately
-**0.457 × 0.459 × 0.458 mm**. The model's spacing tolerance is preserved;
-exports return to the original scan's dimensions and affine. Finer model
-spacing alone does not demonstrate better boundary accuracy.
+Label ids, file names, the multilabel label table and `statistics.json` are
+unchanged. `muscle_export_qc.json` is written next to the masks with each
+structure's volume and the share of its voxels in the muscle (20–120 HU), fat
+and bone ranges.
 
 ```bash
-autoanatomy segment -i scan.nii.gz -o out/ -ta auto3dseg_muscles
-autoanatomy segment -i scan.nii.gz -o muscles.nii.gz -ta auto3dseg_muscles --ml
-autoanatomy segment -i scan.nii.gz -o out/ -ta auto3dseg_muscles --structures masseter,temporalis
+autoanatomy segment -i scan.nii.gz -o out/ -ta head_muscles
+autoanatomy segment -i scan.nii.gz -o muscles.nii.gz -ta head_muscles --ml
+autoanatomy segment -i scan.nii.gz -o out/ -ta head_muscles --structures masseter_right,masseter_left,tongue
+autoanatomy segment -i scan.nii.gz -o out/ -ta head_muscles --no-muscle-meshes   # masks only
+autoanatomy segment -i scan.nii.gz -o out/ -ta head_muscles --no-muscle-refine   # raw model labels
 ```
 
-The first run downloads the 323 MB checkpoint from the
-[Slicer MONAI Auto3DSeg model release](https://github.com/lassoan/SlicerMONAIAuto3DSeg/releases/tag/Models).
-The archive and checkpoint are checked against pinned SHA-256 hashes; weights
-are loaded with PyTorch's restricted tensor loader. The original full classifier
-runs before filtering to the three requested muscles. This is an additional
-task; `head_muscles` continues to provide its separate left/right structures.
-See [NOTICE](NOTICE) for attribution and checkpoint terms.
+The refinement has been checked by eye on one contrast head-and-neck CT
+(masseter, temporalis and the pterygoids); it has not been scored against
+hand-drawn reference masks. Thin sheets under about 1 mm, such as the upper
+edge of temporalis, are below what CT resolves and are not recovered.
 
 ## Quick start
 
@@ -101,6 +99,8 @@ from GitHub releases / Zenodo.
    geometry (via nnU-Net's own probability-based resampling, not a manual
    nearest-neighbor pass) and written out as NIfTI (per-structure or
    multilabel).
+3. **Muscles only.** `head_muscles` masks then go through the refinement and
+   STL export described above.
 
 See [`autoanatomy/engine/api.py`](autoanatomy/engine/api.py) for the full
 pipeline.

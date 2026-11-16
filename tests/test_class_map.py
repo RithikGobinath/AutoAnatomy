@@ -40,33 +40,6 @@ EXPECTED_INDIVIDUAL_TEETH = {
     29: "tooth_45", 30: "tooth_46", 31: "tooth_47", 32: "tooth_48",
 }
 
-EXPECTED_HEADNECK_MUSCLES = {
-    1: "sternocleidomastoid_right",
-    2: "sternocleidomastoid_left",
-    3: "superior_pharyngeal_constrictor",
-    4: "middle_pharyngeal_constrictor",
-    5: "inferior_pharyngeal_constrictor",
-    6: "trapezius_right",
-    7: "trapezius_left",
-    8: "platysma_right",
-    9: "platysma_left",
-    10: "levator_scapulae_right",
-    11: "levator_scapulae_left",
-    12: "anterior_scalene_right",
-    13: "anterior_scalene_left",
-    14: "middle_scalene_right",
-    15: "middle_scalene_left",
-    16: "posterior_scalene_right",
-    17: "posterior_scalene_left",
-    18: "sterno_thyroid_right",
-    19: "sterno_thyroid_left",
-    20: "thyrohyoid_right",
-    21: "thyrohyoid_left",
-    22: "prevertebral_right",
-    23: "prevertebral_left",
-}
-
-
 def test_dental_segmentator_matches_upstream():
     assert class_map["dental_segmentator"] == EXPECTED_DENTAL_SEGMENTATOR
 
@@ -75,33 +48,36 @@ def test_head_muscles_matches_upstream():
     assert class_map["head_muscles"] == EXPECTED_HEAD_MUSCLES
 
 
-def test_headneck_muscles_matches_upstream():
-    assert class_map["headneck_muscles"] == EXPECTED_HEADNECK_MUSCLES
-
-
 def test_individual_teeth_matches_upstream():
     assert class_map["individual_teeth"] == EXPECTED_INDIVIDUAL_TEETH
 
 
 def test_selectable_tasks():
-    assert TASKS == ["dental_segmentator", "head_muscles", "headneck_muscles", "individual_teeth", "auto3dseg_muscles"]
+    assert TASKS == ["dental_segmentator", "individual_teeth", "head_muscles"]
 
 
-def test_auto3dseg_muscles_exposes_only_the_requested_groups():
-    assert class_map["auto3dseg_muscles"] == {
-        1: "masseter", 2: "temporalis", 3: "medial_pterygoid",
-    }
+def test_head_muscles_is_the_only_muscle_task():
+    # Auto3DSeg and headneck_muscles were removed in 0.5.0: head_muscles
+    # (TotalSegmentator task 777) is the single muscle task.
+    assert "auto3dseg_muscles" not in class_map
+    assert "headneck_muscles" not in class_map
+    assert [t for t in TASKS if "muscle" in t] == ["head_muscles"]
 
 
-def test_only_headneck_muscles_requires_a_license():
-    # dental_segmentator, head_muscles and individual_teeth are all free for
-    # commercial and non-commercial use. headneck_muscles is the one
-    # exception in this build -- upstream requires a paid license for
-    # commercial use.
-    assert requires_license("dental_segmentator") is False
-    assert requires_license("head_muscles") is False
-    assert requires_license("headneck_muscles") is True
-    assert requires_license("individual_teeth") is False
+def test_muscle_default_structures_are_masseter_temporalis_medial_pterygoid():
+    from autoanatomy.engine.registry import MUSCLE_DEFAULT_STRUCTURES, default_structures
+    assert MUSCLE_DEFAULT_STRUCTURES == [
+        "masseter_right", "masseter_left", "temporalis_right", "temporalis_left",
+        "medial_pterygoid_right", "medial_pterygoid_left",
+    ]
+    assert set(MUSCLE_DEFAULT_STRUCTURES) <= set(class_map["head_muscles"].values())
+    assert default_structures("head_muscles") == MUSCLE_DEFAULT_STRUCTURES
+    assert default_structures("dental_segmentator") is None
+
+
+def test_no_task_requires_a_license():
+    for task in TASKS:
+        assert requires_license(task) is False
 
 
 def test_all_tasks_are_ct():
@@ -112,7 +88,6 @@ def test_all_tasks_are_ct():
 def test_get_task_classes_returns_expected_counts():
     assert len(get_task_classes("dental_segmentator")) == 5
     assert len(get_task_classes("head_muscles")) == 11
-    assert len(get_task_classes("headneck_muscles")) == 23
     assert len(get_task_classes("individual_teeth")) == 32
 
 

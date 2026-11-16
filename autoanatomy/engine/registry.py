@@ -20,36 +20,54 @@ from autoanatomy.engine.class_map import class_map, commercial_models
 # The "total" entry stays in class_map.py purely as inherited-but-unused
 # infrastructure from upstream (nothing in this build crops to it anymore)
 # -- it is deliberately NOT selectable here, since it's not a product task.
+# Tasks that share a TASK_SECTIONS section must stay adjacent here: the
+# configuration screen and list-structures emit one header per run of tasks.
 TASKS = [
     "dental_segmentator",
-    "head_muscles",
-    "headneck_muscles",
     "individual_teeth",
-    "auto3dseg_muscles",
+    "head_muscles",
 ]
+
+# head_muscles is the only muscle task in this build. It gets its own
+# section so the home screen's "Muscle segmentation" entry can open the
+# configuration screen with just that task.
+MUSCLE_SECTION = "Muscles"
 
 TASK_SECTIONS = {
     "dental_segmentator": "Segmentation",
-    "head_muscles": "Segmentation",
-    "headneck_muscles": "Segmentation",
+    "head_muscles": MUSCLE_SECTION,
     "individual_teeth": "Segmentation",
-    "auto3dseg_muscles": "Auto3DSeg",
 }
 
 TASK_TITLES = {
-    "auto3dseg_muscles": "Masseter, temporalis and medial pterygoid",
+    "head_muscles": "head_muscles (chewing muscles: smoothed masks + STL meshes)",
 }
 
-# task -> the checkpoint ID(s) it needs downloaded (nnU-Net integers or a
-# versioned MONAI model ID; see
+# One-line description of what the head_muscles task now produces, shared by
+# the home screen, the configuration screen and the CLI help.
+MUSCLE_TASK_SUMMARY = (
+    "Masseter, temporalis and medial pterygoid, left and right separately. "
+    "Masks are smoothed on the scan's own grid and each muscle is also saved "
+    "as an STL mesh."
+)
+
+# What a head_muscles run saves unless the user picks structures themselves.
+# The model always predicts all 11 head_muscles labels; the others (lateral
+# pterygoid, tongue, digastric) stay available through --structures / the
+# structure checkboxes but are off by default.
+MUSCLE_DEFAULT_STRUCTURES = [
+    "masseter_right", "masseter_left",
+    "temporalis_right", "temporalis_left",
+    "medial_pterygoid_right", "medial_pterygoid_left",
+]
+
+# task -> the nnU-Net checkpoint ID(s) it needs downloaded (see
 # engine/weights.py). Used by the CLI's download-weights/check commands so
 # they can't silently drift out of sync with which tasks actually exist.
 TASK_WEIGHT_IDS = {
     "dental_segmentator": [112],
     "head_muscles": [777],
-    "headneck_muscles": [778, 779],
     "individual_teeth": [121, 123],
-    "auto3dseg_muscles": ["whole-head-05mm-v1.0.1"],
 }
 
 # Other segmentation tasks planned for later phases. Not yet selectable --
@@ -71,8 +89,6 @@ ROADMAP_TASKS = [
 TASK_DISPLAY_OFFSET = {
     "dental_segmentator": 200,
     "head_muscles": 100,
-    "headneck_muscles": 300,
-    "auto3dseg_muscles": 400,
     "individual_teeth": 500,
 }
 
@@ -112,6 +128,13 @@ def get_task_classes(task):
         return dict(class_map[task])
     except KeyError:
         raise KeyError(f"Unknown task: {task!r}. Valid tasks: {', '.join(TASKS)}")
+
+
+def default_structures(task):
+    """Structures a task saves when none are named, or None for "all of them"."""
+    if task == "head_muscles":
+        return list(MUSCLE_DEFAULT_STRUCTURES)
+    return None
 
 
 def list_tasks():
@@ -164,8 +187,6 @@ def format_classes_table(task):
     """Human-readable index->name listing of the classes a task outputs."""
     classes = get_task_classes(task)
     lic = "license required" if requires_license(task) else "open license"
-    if task == "auto3dseg_muscles":
-        lic = "see NOTICE for checkpoint terms"
     lines = [f"Task '{task}'  [{task_modality(task)}, {lic}, {len(classes)} classes]", ""]
     for idx in sorted(classes):
         lines.append(f"{str(idx).rjust(4)}  {classes[idx]}")

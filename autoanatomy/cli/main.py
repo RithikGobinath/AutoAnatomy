@@ -3,7 +3,9 @@ import shutil
 import sys
 from pathlib import Path
 
-from autoanatomy.engine.registry import TASKS, TASK_SECTIONS, ROADMAP_TASKS, format_classes_table, get_task_classes
+from autoanatomy.engine.registry import (
+    TASKS, TASK_SECTIONS, ROADMAP_TASKS, default_structures, format_classes_table, get_task_classes,
+)
 
 # See autoanatomy/tui/screens/run_progress.py for why this guard exists:
 # nnU-Net's background export workers can hang/crash on a disk-full write in
@@ -75,7 +77,7 @@ def cmd_segment(args):
             print("error: no selected task has any of the requested --structures", file=sys.stderr)
             return 1
     else:
-        run_plan = {task: None for task in tasks}
+        run_plan = {task: default_structures(task) for task in tasks}
 
     multi_task = len(run_plan) > 1
 
@@ -96,6 +98,8 @@ def cmd_segment(args):
             roi_subset=roi_subset,
             low_memory=args.low_memory,
             mirroring=args.mirroring,
+            refine_muscles=args.muscle_refine,
+            muscle_meshes=args.muscle_meshes,
         )
 
     if args.parallel_tasks and multi_task:
@@ -208,7 +212,11 @@ def build_parser():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description="Examples:\n"
                      "  autoanatomy segment -i t.nii.gz -o out\\ -ta dental_segmentator\n"
-                     "  autoanatomy segment -i t.nii.gz -o out\\ -ta dental_segmentator head_muscles",
+                     "  autoanatomy segment -i t.nii.gz -o out\\ -ta dental_segmentator head_muscles\n"
+                     "  autoanatomy segment -i t.nii.gz -o out\\ -ta head_muscles "
+                     "--structures masseter_right,masseter_left\n\n"
+                     "head_muscles is the muscle task: its masks are smoothed on the scan's own grid\n"
+                     "and each structure is also saved as <name>.stl.",
     )
     p_seg.add_argument("-i", "--input", required=True, help="CT NIfTI file or DICOM folder")
     p_seg.add_argument("-o", "--output", required=True, help="Output directory (or file path if --ml)")
@@ -218,7 +226,9 @@ def build_parser():
                              "task and the structures it produces.")
     p_seg.add_argument("--structures", metavar="NAME[,NAME...]",
                         help="Only save these structures (comma-separated names, matched against whichever "
-                             "selected task(s) they belong to). Default: all structures for every selected task.")
+                             "selected task(s) they belong to). Default: all structures for every selected task, "
+                             "except head_muscles, which saves masseter, temporalis and medial pterygoid "
+                             "(left and right); name others here, e.g. lateral_pterygoid_right or tongue.")
     p_seg.add_argument("--ml", action="store_true", help="Write a single multilabel NIfTI instead of one file per structure")
     p_seg.add_argument("--device", default="gpu", help="gpu | cpu | mps | gpu:X (default: gpu)")
     p_seg.add_argument("--parallel-tasks", action="store_true",
@@ -254,6 +264,13 @@ def build_parser():
                              "prediction itself succeeded; and pinned-memory allocation for the background "
                              "preprocessing loader can raise a CUDA out-of-memory error even when there's VRAM "
                              "free for the model itself.")
+    p_seg.add_argument("--muscle-refine", action=argparse.BooleanOptionalAction, default=True,
+                        help="head_muscles only: smooth the model's 0.75 x 0.75 x 1.0 mm masks on the scan's "
+                             "own grid (removes stair-stepping, trims bone-edge voxels, keeps the largest "
+                             "piece per muscle). Default: on. --no-muscle-refine saves the raw model labels.")
+    p_seg.add_argument("--muscle-meshes", action=argparse.BooleanOptionalAction, default=True,
+                        help="head_muscles only, with --muscle-refine: also write one smoothed STL mesh per "
+                             "structure (<name>.stl, LPS millimetres) next to the masks. Default: on.")
     p_seg.add_argument("--mirroring", action=argparse.BooleanOptionalAction, default=None,
                         help="Override this task's default mirroring test-time augmentation setting "
                              "(--mirroring forces it on, --no-mirroring forces it off). Mirroring runs "

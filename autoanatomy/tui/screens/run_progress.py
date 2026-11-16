@@ -155,6 +155,8 @@ class RunProgressScreen(Screen):
                 resampling_order=app.resampling_order,
                 low_memory=app.low_memory,
                 mirroring=app.mirroring,
+                refine_muscles=getattr(app, "muscle_refine", True),
+                muscle_meshes=getattr(app, "muscle_meshes", True),
             )
 
         def _progress_callback(completed, total, desc, flops_per_unit):

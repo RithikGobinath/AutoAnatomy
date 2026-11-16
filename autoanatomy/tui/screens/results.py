@@ -26,12 +26,26 @@ class ResultsScreen(Screen):
                 yield Static("\nExport:", classes="section-title")
                 with Vertical():
                     yield Button("Save NIfTI masks (done)", id="export-nifti", disabled=True)
-                    yield Button("3D mesh (STL)  [Phase 2]", id="export-stl", disabled=True, variant="warning")
+                    n_meshes = self._muscle_mesh_count()
+                    if n_meshes:
+                        yield Button(f"3D mesh (STL): {n_meshes} muscle mesh(es) saved", id="export-stl", disabled=True)
+                    else:
+                        yield Button("3D mesh (STL)  [muscles only -- other tasks: Phase 2]", id="export-stl",
+                                     disabled=True, variant="warning")
                 yield Button("Back to Home", id="home-btn")
             with Vertical(classes="panel"):
                 yield Static("Slice viewer", classes="section-title")
                 yield SliceViewer(id="slice-viewer")
         yield Footer()
+
+    def _muscle_mesh_count(self) -> int:
+        """How many head_muscles STL meshes this run wrote next to its masks."""
+        from autoanatomy.engine.class_map import class_map
+
+        if "head_muscles" not in self.app.selected_tasks or self.app.output_dir is None:
+            return 0
+        out_dir = self.app.output_dir.parent if self.app.ml else self.app.output_dir
+        return sum((out_dir / f"{name}.stl").exists() for name in class_map["head_muscles"].values())
 
     def on_mount(self) -> None:
         from autoanatomy.engine.class_map import class_map

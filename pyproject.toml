@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "autoanatomy"
-version = "0.4.0"
+version = "0.5.0"
 description = "Craniofacial CT segmentation (jaw, teeth, skull, mandibular canal, chewing muscles) with a terminal GUI."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -21,10 +21,12 @@ dependencies = [
     "dicom2nifti",
     "xmltodict",
     "scikit-image",
+    "scipy",
+    # head_muscles refinement + STL export (engine/muscle_export.py)
+    "vtk>=9.2",
     "textual>=0.60",
     "rich",
     "itk>=5.1.0",
-    "monai>=1.6.1,<1.7",
 ]
 
 [project.optional-dependencies]

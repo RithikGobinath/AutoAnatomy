@@ -90,11 +90,8 @@ WEIGHTS_FOLDER_NAMES = {
     294: "Dataset294_TotalSegmentator_part4_muscles_1559subj",
     777: "Dataset777_head_muscles_492subj",
     112: "Dataset112_DentalSegmentator_v100",
-    778: "Dataset778_headneck_muscles_part1_492subj",
-    779: "Dataset779_headneck_muscles_part2_492subj",
     121: "Dataset121_ToothFairy2_Teeth",
     123: "Dataset123_ToothFairy2fixed_teeth_spacing02_brd3px",
-    "whole-head-05mm-v1.0.1": "Auto3DSeg_whole-head-05mm-v1.0.1",
 }
 
 
@@ -125,17 +122,10 @@ def _download_toothseg_weights(config_dir):
 
 
 def weights_are_cached(task_id):
-    if task_id == "whole-head-05mm-v1.0.1":
-        from autoanatomy.engine.auto3dseg_weights import weights_cached
-        return weights_cached()
     return (get_weights_dir() / WEIGHTS_FOLDER_NAMES[task_id]).is_dir()
 
 
 def download_pretrained_weights(task_id):
-
-    if task_id == "whole-head-05mm-v1.0.1":
-        from autoanatomy.engine.auto3dseg_weights import download_weights
-        return download_weights()
 
     config_dir = get_weights_dir()
     config_dir.mkdir(exist_ok=True, parents=True)
@@ -167,12 +157,6 @@ def download_pretrained_weights(task_id):
         # "lower_teeth".
         weights_path = config_dir / "Dataset112_DentalSegmentator_v100"
         WEIGHTS_URL = "https://zenodo.org/records/10829675/files/Dataset112_DentalSegmentator_v100.zip"
-    elif task_id == 778:
-        weights_path = config_dir / "Dataset778_headneck_muscles_part1_492subj"
-        WEIGHTS_URL = url + "/v2.3.0-weights/Dataset778_headneck_muscles_part1_492subj.zip"
-    elif task_id == 779:
-        weights_path = config_dir / "Dataset779_headneck_muscles_part2_492subj"
-        WEIGHTS_URL = url + "/v2.3.0-weights/Dataset779_headneck_muscles_part2_492subj.zip"
     elif task_id in (121, 123):
         weights_path = config_dir / WEIGHTS_FOLDER_NAMES[task_id]
         if not weights_path.exists():

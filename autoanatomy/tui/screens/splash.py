@@ -24,16 +24,15 @@ class SplashScreen(Screen):
                 yield Static(BANNER, classes="title-banner")
                 yield Static(
                     "Craniofacial CT segmentation — mandible · teeth · skull · "
-                    "mandibular canal · chewing + neck muscles",
+                    "mandibular canal · chewing muscles",
                     classes="subtitle",
                 )
                 yield SystemStatus()
                 yield Static(
                     "\n[b]Real engine[/b]: this build downloads and runs the actual nnU-Net "
-                    "DentalSegmentator (task 112), head_muscles (task 777), and headneck_muscles "
-                    "(tasks 778+779, license required for commercial use) models on real "
-                    "GPU/CPU hardware. Auto3DSeg adds masseter, temporalis and medial "
-                    "pterygoid segmentation using the MONAI whole-head model.\n",
+                    "DentalSegmentator (task 112) and TotalSegmentator head_muscles (task 777) "
+                    "models on real GPU/CPU hardware. Muscle masks are smoothed on the scan's "
+                    "own grid and exported as STL meshes.\n",
                     classes="hint",
                 )
                 yield Static("[dim]Press ENTER or SPACE to continue...[/dim]")

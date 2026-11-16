@@ -10,7 +10,10 @@ from textual.widgets import (
 
 from autoanatomy.engine.class_map import class_map
 from autoanatomy.engine.parallel_runner import DEFAULT_MAX_PARALLEL_TASKS
-from autoanatomy.engine.registry import TASKS, TASK_SECTIONS, TASK_TITLES, requires_license
+from autoanatomy.engine.registry import (
+    MUSCLE_SECTION, MUSCLE_TASK_SUMMARY, TASKS, TASK_SECTIONS, TASK_TITLES, default_structures,
+    requires_license,
+)
 
 DEFAULT_BLOB_THRESHOLD_MM3 = 200
 DEFAULT_RESAMPLE_THREADS = 1
@@ -25,11 +28,11 @@ def _structure_checkbox_id(name: str) -> str:
 class ConfigureRunScreen(Screen):
     BINDINGS = [("escape", "app.pop_screen", "Back")]
 
-    def __init__(self, auto3dseg_only=False):
+    def __init__(self, muscles_only=False):
         super().__init__()
         self.available_tasks = [
             task for task in TASKS
-            if not auto3dseg_only or TASK_SECTIONS[task] == "Auto3DSeg"
+            if not muscles_only or TASK_SECTIONS[task] == MUSCLE_SECTION
         ]
 
     def compose(self) -> ComposeResult:
@@ -46,12 +49,8 @@ class ConfigureRunScreen(Screen):
                 if TASK_SECTIONS[task] != section:
                     section = TASK_SECTIONS[task]
                     yield Static(section, classes="section-title", id=f"section-{section.lower()}")
-                    if section == "Auto3DSeg":
-                        yield Static(
-                            "Each muscle mask includes both left and right sides. "
-                            "Uses the 0.5 mm whole-head model.",
-                            classes="hint",
-                        )
+                    if section == MUSCLE_SECTION:
+                        yield Static(MUSCLE_TASK_SUMMARY, classes="hint")
                 # Preserve today's default: only the first task runs unless you
                 # opt in to more -- a second task roughly doubles run time.
                 label = f"Include {TASK_TITLES.get(task, task)}"
@@ -71,6 +70,12 @@ class ConfigureRunScreen(Screen):
                 yield RadioButton("cpu", id="dev-cpu")
 
             yield Checkbox("Save as a single multilabel NIfTI file (--ml)", id="ml-checkbox")
+
+            if "head_muscles" in self.available_tasks:
+                yield Static("\nMuscle output (head_muscles only):")
+                yield Checkbox("Smooth muscle masks on the scan's own grid (removes stair-stepping)",
+                               value=True, id="muscle-refine-checkbox")
+                yield Checkbox("Export one STL mesh per muscle", value=True, id="muscle-meshes-checkbox")
 
             yield Static("\nOutput (directory, or a .nii.gz file path if --ml is checked):", id="output-label")
             default_out = str(Path.home() / "AutoAnatomy_output")
@@ -141,8 +146,9 @@ class ConfigureRunScreen(Screen):
         yield Footer()
 
     def _build_structure_checkboxes(self, task: str) -> list[Checkbox]:
+        defaults = default_structures(task)
         return [
-            Checkbox(name, value=True, id=_structure_checkbox_id(name))
+            Checkbox(name, value=(defaults is None or name in defaults), id=_structure_checkbox_id(name))
             for name in class_map[task].values()
         ]
 
@@ -201,6 +207,10 @@ class ConfigureRunScreen(Screen):
         self.app.device = "cpu" if pressed and pressed.id == "dev-cpu" else "gpu"
 
         self.app.ml = self.query_one("#ml-checkbox", Checkbox).value
+
+        if "head_muscles" in self.available_tasks:
+            self.app.muscle_refine = self.query_one("#muscle-refine-checkbox", Checkbox).value
+            self.app.muscle_meshes = self.query_one("#muscle-meshes-checkbox", Checkbox).value
 
         out_raw = self.query_one("#output-input", Input).value.strip().strip('"')
         self.app.output_dir = Path(out_raw) if out_raw else Path.home() / "AutoAnatomy_output"

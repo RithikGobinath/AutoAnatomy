@@ -155,52 +155,7 @@ class_map = {
         11: "digastric_left"
     },
 
-    # MONAI whole-head labels 1/2/4, exposed as three bilateral groups.
-    "auto3dseg_muscles": {
-        1: "masseter",
-        2: "temporalis",
-        3: "medial_pterygoid",
-    },
-
-    # Third AutoAnatomy product task: neck posture/swallowing muscles --
-    # complementary to head_muscles' chewing muscles, zero structure overlap.
-    # Upstream TotalSegmentator task_ids 778+779 (two-part ensemble, combined
-    # here into one sequential 1-23 map the same way class_map["total"]
-    # combines its own 5 parts). Sequential numbering follows
-    # class_map_parts_headneck_muscles' own part1-then-part2 order so the
-    # structure *names* line up for the multimodel lookup-table remap in
-    # nnunet_runner.py (class_map_inv is keyed by name, not raw part-local id).
-    # Unlike head_muscles/dental_segmentator, this model requires a license
-    # for commercial use (see commercial_models below) and, per upstream's
-    # own docs, was not trained on the full TotalSegmentator dataset --
-    # expect it to be less robust than the other two tasks.
-    "headneck_muscles": {
-        1: "sternocleidomastoid_right",
-        2: "sternocleidomastoid_left",
-        3: "superior_pharyngeal_constrictor",
-        4: "middle_pharyngeal_constrictor",
-        5: "inferior_pharyngeal_constrictor",
-        6: "trapezius_right",
-        7: "trapezius_left",
-        8: "platysma_right",
-        9: "platysma_left",
-        10: "levator_scapulae_right",
-        11: "levator_scapulae_left",
-        12: "anterior_scalene_right",
-        13: "anterior_scalene_left",
-        14: "middle_scalene_right",
-        15: "middle_scalene_left",
-        16: "posterior_scalene_right",
-        17: "posterior_scalene_left",
-        18: "sterno_thyroid_right",
-        19: "sterno_thyroid_left",
-        20: "thyrohyoid_right",
-        21: "thyrohyoid_left",
-        22: "prevertebral_right",
-        23: "prevertebral_left",
-    },
-
-    # Fourth AutoAnatomy product task: the 32 individual permanent teeth, by
+    # Third AutoAnatomy product task: the 32 individual permanent teeth, by
     # FDI two-digit tooth number. Built on two ToothSeg nnU-Net v2 checkpoints
     # (Hanisch et al., MIC-DKFZ; Apache-2.0; Dataset121_ToothFairy2_Teeth +
     # Dataset123_ToothFairy2fixed_teeth_spacing02_brd3px, both trained on the
@@ -249,13 +204,9 @@ class_map = {
     },
 }
 
-# dental_segmentator and head_muscles are both free for non-commercial and
-# commercial use alike. headneck_muscles is the one exception in this build:
-# upstream requires a paid license for commercial use (free for non-commercial
-# use) -- contact the model author (see NOTICE) for commercial licensing.
-commercial_models = {
-    "headneck_muscles": "Requires a paid license for commercial use (free for non-commercial use). Contact jakob.wasserthal@usb.ch.",
-}
+# Every selectable task in this build is free for non-commercial and
+# commercial use alike, so no task needs a paid upstream license.
+commercial_models = {}
 
 # --- Supporting maps for the multi-part nnU-Net "total" ensemble machinery ---
 # Kept from upstream because engine/nnunet_runner.py imports these unconditionally.
@@ -465,38 +416,6 @@ class_map_parts_mr = {
 }
 
 
-class_map_parts_headneck_muscles = {
-
-    "class_map_part_muscles_1": {
-        1: "sternocleidomastoid_right",
-        2: "sternocleidomastoid_left",
-        3: "superior_pharyngeal_constrictor",
-        4: "middle_pharyngeal_constrictor",
-        5: "inferior_pharyngeal_constrictor",
-        6: "trapezius_right",
-        7: "trapezius_left",
-        8: "platysma_right",
-        9: "platysma_left",
-        10: "levator_scapulae_right",
-        11: "levator_scapulae_left"
-    },
-
-    "class_map_part_muscles_2": {
-        1: "anterior_scalene_right",
-        2: "anterior_scalene_left",
-        3: "middle_scalene_right",
-        4: "middle_scalene_left",
-        5: "posterior_scalene_right",
-        6: "posterior_scalene_left",
-        7: "sterno_thyroid_right",
-        8: "sterno_thyroid_left",
-        9: "thyrohyoid_right",
-        10: "thyrohyoid_left",
-        11: "prevertebral_right",
-        12: "prevertebral_left"
-    }
-}
-
 class_map_5_parts_total_v3 = {part_name: part_map.copy() for part_name, part_map in class_map_5_parts.items()}
 class_map_5_parts_total_v3["class_map_part_vertebrae"][2] = "vertebrae_L6"
 
@@ -522,9 +441,4 @@ map_taskid_to_partname_ct_v3 = {
 map_taskid_to_partname_mr = {
     850: "class_map_part_organs",
     851: "class_map_part_muscles"
-}
-
-map_taskid_to_partname_headneck_muscles = {
-    778: "class_map_part_muscles_1",
-    779: "class_map_part_muscles_2"
 }

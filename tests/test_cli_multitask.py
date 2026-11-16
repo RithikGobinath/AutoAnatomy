@@ -25,6 +25,8 @@ def _args(**overrides):
         max_parallel_tasks=None,
         low_memory=False,
         mirroring=None,
+        muscle_refine=True,
+        muscle_meshes=True,
     )
     for k, v in overrides.items():
         setattr(ns, k, v)
@@ -65,7 +67,13 @@ def test_multi_task_runs_both_with_no_structures_filter(segment_calls):
     assert rc == 0
     assert len(segment_calls) == 2
     assert {c["task"] for c in segment_calls} == {"dental_segmentator", "head_muscles"}
-    assert all(c["roi_subset"] is None for c in segment_calls)
+    by_task = {c["task"]: c["roi_subset"] for c in segment_calls}
+    assert by_task["dental_segmentator"] is None
+    # head_muscles defaults to masseter, temporalis and medial pterygoid.
+    assert by_task["head_muscles"] == [
+        "masseter_right", "masseter_left", "temporalis_right", "temporalis_left",
+        "medial_pterygoid_right", "medial_pterygoid_left",
+    ]
     assert all(str(c["output"]) == "out" for c in segment_calls)
 
 
@@ -114,3 +122,18 @@ def test_repeated_task_on_cli_is_deduped(segment_calls):
     rc = cmd_segment(_args(task=["head_muscles", "head_muscles"]))
     assert rc == 0
     assert len(segment_calls) == 1
+
+
+def test_muscle_refine_flags_reach_segment(segment_calls):
+    rc = cmd_segment(_args(task=["head_muscles"], muscle_refine=False, muscle_meshes=False))
+    assert rc == 0
+    assert segment_calls[0]["refine_muscles"] is False
+    assert segment_calls[0]["muscle_meshes"] is False
+
+
+def test_muscle_flags_default_on_in_the_parser():
+    from autoanatomy.cli.main import build_parser
+    args = build_parser().parse_args(["segment", "-i", "s.nii.gz", "-o", "out", "-ta", "head_muscles"])
+    assert args.muscle_refine is True and args.muscle_meshes is True
+    args = build_parser().parse_args(["segment", "-i", "s.nii.gz", "-o", "out", "--no-muscle-refine", "--no-muscle-meshes"])
+    assert args.muscle_refine is False and args.muscle_meshes is False
